@@ -18,23 +18,36 @@ def activate(state):
     with d.lock(state/"projectless-activation.lock"):
         if not marker.exists():d.dump(marker,{"since_ms":time.time_ns()//1_000_000})
 
-def identity(state,tid):
+def identity(state,tid,provider="carbon_mac"):
     """Consult local native metadata only. A lack of saved-project evidence is insufficient."""
     owner=d.load(state/"host.json");home=Path(owner["codex_home"])
     with auto_admit.readonly(Path(owner["sqlite_home"])/"state_5.sqlite") as db:
-        row=db.execute("SELECT project_id,model_provider,cwd,archived,created_at_ms,model,creator_account_id,source,rollout_path FROM threads WHERE id=?",(tid,)).fetchone()
-    if (not row or row[0] or row[1]!="carbon_mac" or row[3] or row[5] not in (None,d.MODEL) or not row[6]
+        row=db.execute("SELECT project_id,model_provider,cwd,archived,created_at_ms,model,creator_account_id,source,rollout_path,thread_source FROM threads WHERE id=?",(tid,)).fetchone()
+    if (provider not in ("carbon_mac","openai") or not row or row[0] or row[1]!=provider or row[3] or (provider=="carbon_mac" and row[5] not in (None,d.MODEL)) or not row[6]
             or row[7] not in ("vscode","cli","exec") or not isinstance(row[4],int) or not row[8]):return None
     cwd=Path(row[2]);rollout=Path(row[8])
     if (not cwd.is_absolute() or ".chatgpt-projects" in cwd.parts or not rollout.is_file() or rollout.resolve()!=rollout or
             not rollout.is_relative_to((home/"sessions").resolve()) or tid not in rollout.name):return None
     with auto_admit.readonly(home/".codex-global-state.sqlite") as ui:
         keys={key:json.loads(value) for key,value in ui.execute("SELECT key,value FROM settings WHERE scope='global' AND key IN ('projectless-thread-ids','thread-project-assignments','thread-project-membership-host-ids')")}
-    if (tid not in keys.get("projectless-thread-ids",[]) or tid in keys.get("thread-project-assignments",{}) or
+    if (tid in keys.get("thread-project-assignments",{}) or
             keys.get("thread-project-membership-host-ids",{}).get(tid) not in (None,"local","local:"+str(home))):return None
+    if tid not in keys.get("projectless-thread-ids",[]):
+        # A deliberately created native projectless fork may precede the Desktop UI's
+        # membership refresh. Its signed source must still have a genuine projectless marker.
+        if provider!="carbon_mac":return None
+        record=state/"continuations"/(tid+".json")
+        if not record.is_file():return None
+        tag=d.load(record)
+        if (tag.get("projectless") is not True or tag.get("thread")!=tid or tag.get("source_provider")!="openai" or
+                row[9]!=tag.get("tag") or row[2]!=tag.get("source_cwd") or not identity(state,d.uuid_name(tag["source"]),"openai")):return None
     return {"cwd":str(cwd),"source":row[7],"created_ms":row[4],"creator":hashlib.sha256(row[6].encode()).hexdigest()}
 
 def signed(state,tid):
+    import continuation_context as continuation
+    if continuation.registered(state,tid):
+        rec=continuation.verified(state,tid)
+        d.guard(rec["projectless"],"A saved-project continuation cannot become projectless")
     owner,row=inchat_control.saved_row(state,tid)
     d.guard(row[5],"The native account for this chat could not be verified")
     _,native=inchat_control.native_host(state,owner)
@@ -46,9 +59,12 @@ def available(state,tid):
     marker=state/"projectless-activation.json"
     if not marker.is_file():return False
     cfg=auto_admit.configuration(state)
-    if not cfg["enabled"]:return False
     facts=identity(state,tid)
-    return bool(facts and facts["created_ms"]>=max(cfg["since_ms"],d.load(marker)["since_ms"]))
+    if not facts:return False
+    import continuation_context
+    if continuation_context.registered(state,tid):
+        return continuation_context.verified(state,tid)["projectless"] is True
+    return cfg["enabled"] and facts["created_ms"]>=max(cfg["since_ms"],d.load(marker)["since_ms"])
 
 def recheck(state,tid,*,account=False):
     directory=state/"chats"/tid

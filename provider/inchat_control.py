@@ -17,15 +17,17 @@ import desktop_input
 HELP=("Type **Carbon status** for routing and recent model receipts. A fresh projectless chat can reason over your text. For ordinary project work, describe the change and Carbon can find the files. "
       "Type **Open Standard Codex** for a separate native chat with signed-in tools. Click its link, do the host-only work there, "
       "and return here with the result. Type **Find Standard chats** or **Find Standard chats camera** to find existing chats. "
-      "Opening a chat sends no message and runs no model. Type **Restore Standard default** to review a change to the Mac’s new-chat default.")
+      "Type **Continue in Carbon** followed by a Standard chat title or ID to open a separate Carbon continuation from this project or projectless scope. Opening a chat sends no message and runs no model. Type **Restore Standard default** to review a change to the Mac’s new-chat default.")
 def command(text):
     if not isinstance(text,str):return None
     text=text.strip()
     if not text:return None
     if "\n" in text or len(text)>175:
-        return ("usage","") if text.casefold().startswith(("find standard chats","open standard chat","confirm restore standard default")) else None
+        return ("usage","") if text.casefold().startswith(("continue in carbon","find standard chats","open standard chat","confirm restore standard default")) else None
     lookup={"carbon help":"help","carbon status":"status","carbon settings":"settings","open standard codex":"handoff","find standard chats":"search","restore standard default":"restore","confirm restore standard default":"confirm"}
     if text.casefold() in lookup:return lookup[text.casefold()],""
+    choice=re.fullmatch(r"Continue in Carbon(?: (.{1,150}))?",text,re.I)
+    if choice:return "continue",(choice[1] or "").strip()
     match=re.fullmatch(r"Find Standard chats (.{1,125})",text,re.I)
     if match:return "search",match[1].strip()
     match=re.fullmatch(r"Open Standard chat ([0-9a-f-]{36})",text,re.I)
@@ -237,6 +239,46 @@ def last_work(directory):
         lines.append(outcomes.get(status,"A local integration receipt is available."))
     return "\n\n".join(lines)
 
+def continuation_scope(state,tid,owner,row):
+    import projectless
+    _,client=native_host(state,owner)
+    with closing(client):account=account_scope(client,row[5])
+    facts=auto_admit.facts(state,tid)
+    if facts:
+        source=["project",facts["project"],facts["native"],facts["root"]]
+    else:
+        bare=projectless.identity(state,tid)
+        d.guard(bare,"The current continuation scope could not be verified.")
+        source=["projectless",bare["cwd"],bare["creator"]]
+    return hashlib.sha256(json.dumps([tid,account,source]).encode()).hexdigest()
+
+def continue_chat(state,tid,selector,owner,row):
+    import continuation_context
+    controller=continuation_context.host()
+    folder=state/"native-controls";folder.mkdir(mode=0o700,exist_ok=True)
+    ledger=folder/(tid+"-continuation-choices.json")
+    with d.lock(folder/(tid+"-continuation-choices.lock")):
+        if selector.isdecimal():
+            options=d.load(ledger) if ledger.is_file() else {}
+            ids=options.get("ids",[])
+            if not (re.fullmatch(r"[1-9][0-9]?",selector) and len(ids)>=int(selector) and
+                    options.get("scope")==continuation_scope(state,tid,owner,row)):
+                return "Type **Continue in Carbon** to see the current numbered originals in this chat."
+            selector=d.uuid_name(ids[int(selector)-1])
+        # The host rechecks current signed-in identity, source, project, and completion even for a numbered selection.
+        found=controller.prepare(state,tid,selector)
+        if found.get("status")=="ready":
+            note=" A newer or interrupted turn was excluded; the original can continue independently." if found.get("later_turn_excluded") else ""
+            return (link(found["target"],"Open the Carbon continuation")+
+                    ". Type your next question there. It will carry eligible text from the completed checkpoint. The original chat keeps its provider and history."+note)
+        if found.get("status")=="choose":
+            choices=found.get("choices",[])[:12]
+            scope_key=continuation_scope(state,tid,owner,row)
+            d.dump(ledger,{"scope":scope_key,"ids":[d.uuid_name(item["id"]) for item in choices]})
+            lines=[str(i)+". "+link(c["id"],"Open original: "+c["title"]) for i,c in enumerate(choices,1)]
+            return "Reply **Continue in Carbon** followed by a number to continue one of these originals.\n\n"+"\n".join(lines)
+        return found.get("reason") or "No eligible Standard chat matches that title or ID in this project or projectless scope."
+
 def route(state,tid,key,text,request):
     mode,value=request
     if mode=="type_directly":return "Type the command directly here in Codex. Opening a chat or changing defaults requires your own message."
@@ -263,6 +305,7 @@ def route(state,tid,key,text,request):
             if mode=="settings":
                 return f"Automatic Carbon routing for new saved-project chats is **{'on' if config.get('enabled') else 'off'}**. Type **Restore Standard default** here to review a change. Existing chats keep their provider."
             return f"Carbon model: **{d.MODEL}**. This chat: **{route}**. Automatic new-project routing: **{'on' if config.get('enabled') else 'off'}**. Type **Carbon help** for the available commands.\n\n"+last_work(folder)
+        if mode=="continue":return continue_chat(state,tid,value,owner,row)
         standard,client=native_host(state,owner)
         with closing(client):
             identity=account_scope(client,row[5])

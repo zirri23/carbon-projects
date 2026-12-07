@@ -43,12 +43,12 @@ def switch(root,enabled):
         d.dump(root/"appwide.json",new)
         return new
 
-def facts(root,tid):
+def facts(root,tid,provider="carbon_mac"):
     owner=d.load(root/"host.json")
     home=Path(owner["codex_home"])
     with readonly(Path(owner["sqlite_home"])/"state_5.sqlite") as native:
         row=native.execute("SELECT project_id,model_provider,cwd,archived,created_at_ms,model FROM threads WHERE id=?",(tid,)).fetchone()
-        if not row or row[1]!="carbon_mac" or row[3] or row[5] not in (None,d.MODEL):
+        if provider not in ("carbon_mac","openai") or not row or row[1]!=provider or row[3] or (provider=="carbon_mac" and row[5] not in (None,d.MODEL)):
             return None
         native_id=row[0]
         native_roots=tuple(Path(p[0]).resolve(strict=True) for p in native.execute("SELECT path FROM project_roots WHERE project_id=?",(native_id,))) if native_id else ()
@@ -158,7 +158,9 @@ def extend_named(root,tid,text):
 def release(root,tid,text=None,preview=False):
     """Return a local notice instead of passing any native transcript to an unverified upstream."""
     cfg=configuration(root)
-    if not cfg["enabled"]:return DISABLED
+    import continuation_context
+    chosen=continuation_context.registered(root,tid) and not continuation_context.verified(root,tid)["projectless"]
+    if not cfg["enabled"] and not chosen:return DISABLED
     until=time.monotonic()+.75
     data=None
     while time.monotonic()<until:
@@ -166,7 +168,7 @@ def release(root,tid,text=None,preview=False):
         if data:break
         time.sleep(.05)
     if not data:return UNKNOWN
-    if not isinstance(data["created_ms"],int) or data["created_ms"]<cfg["since_ms"]:return LEGACY
+    if not isinstance(data["created_ms"],int) or (not chosen and data["created_ms"]<cfg["since_ms"]):return LEGACY
     if preview:return None
     directory=root/"chats"/tid
     with d.lock(root/"appwide.lock"):
