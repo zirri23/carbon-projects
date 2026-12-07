@@ -14,7 +14,7 @@ import auto_admit
 import domain as d
 import desktop_input
 
-HELP=("Type **Carbon status** to see this chat’s routing. For ordinary project work, describe the change and Carbon can find the files. "
+HELP=("Type **Carbon status** for routing and recent model receipts. A fresh projectless chat can reason over your text. For ordinary project work, describe the change and Carbon can find the files. "
       "Type **Open Standard Codex** for a separate native chat with signed-in tools. Click its link, do the host-only work there, "
       "and return here with the result. Type **Find Standard chats** or **Find Standard chats camera** to find existing chats. "
       "Opening a chat sends no message and runs no model. Type **Restore Standard default** to review a change to the Mac’s new-chat default.")
@@ -250,7 +250,16 @@ def route(state,tid,key,text,request):
             can_use=bool(project_facts(state,tid,row))
             eligible=can_use and not (folder/"revoked").exists()
             active=eligible and bound.exists() and not d.load(bound).get("revoked")
-            route="Bound to this saved project" if active else ("Eligible new saved project" if eligible and config.get("enabled") else "No active saved project binding")
+            text_bound=(folder/"projectless-text.json").is_file() and not (folder/"revoked").exists()
+            if text_bound:
+                import projectless
+                projectless.recheck(state,tid,account=True)
+            text_eligible=False
+            if not can_use and not text_bound:
+                import projectless
+                if projectless.available(state,tid):
+                    text_eligible=bool(projectless.signed(state,tid))
+            route="Projectless, text only" if text_bound or text_eligible else "Bound to this saved project" if active else ("Eligible new saved project" if eligible and config.get("enabled") else "No active saved project binding")
             if mode=="settings":
                 return f"Automatic Carbon routing for new saved-project chats is **{'on' if config.get('enabled') else 'off'}**. Type **Restore Standard default** here to review a change. Existing chats keep their provider."
             return f"Carbon model: **{d.MODEL}**. This chat: **{route}**. Automatic new-project routing: **{'on' if config.get('enabled') else 'off'}**. Type **Carbon help** for the available commands.\n\n"+last_work(folder)

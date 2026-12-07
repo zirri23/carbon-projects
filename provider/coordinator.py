@@ -68,6 +68,7 @@ def coordinate(root,tid,body,turn_key,pulse,projection=None):
         binding=d.load(directory/"binding.json")
         import workspace_discovery as discovery
         discovery.refresh(binding,directory)
+        text_only=(directory/"projectless-text.json").is_file()
         items=body.get("input")
         d.guard(isinstance(items,list),"Use the native Responses input list")
         stepfile=directory/"step.json"
@@ -103,7 +104,11 @@ def coordinate(root,tid,body,turn_key,pulse,projection=None):
             step={"stamp":stamp,"turn":turn_key,"started":time.time()}
             prompt={"instructions":engine.GUIDE,"user_request":text,"released_files":{"read_only":binding["read"],"writable":binding["write"]},
                     "enrolled_test":binding["test"]}
-            discovered=discovery.prepare(directory,binding,step,text)
+            if text_only:
+                import projectless
+                step["text_only"]=True
+                prompt={"instructions":projectless.GUIDE,"user_request":text}
+            discovered=None if text_only else discovery.prepare(directory,binding,step,text)
             if discovered:
                 prompt["project_discovery"]=discovered
                 if binding.get("discover") and "AGENTS.md" in discovery.files(binding,directory):
@@ -229,16 +234,20 @@ class Provider(http.server.BaseHTTPRequestHandler):
         production=(self.server.root/"require-saved-project").exists()
         local_notice=None
         automatic=False
+        text_only=False
         try:
             binding=folder/"binding.json"
             if not binding.is_file() and production and (self.server.root/"appwide.json").is_file():
                 automatic=True
-                local_notice=auto_admit.release(self.server.root,tid,preview=True)
+                import projectless
+                text_only=projectless.available(self.server.root,tid)
+                if not text_only:local_notice=auto_admit.release(self.server.root,tid,preview=True)
             elif not binding.is_file():
                 return self.send_json(403,{"error":{"message":"This native chat has no current Carbon workspace admission"}})
             if not local_notice and not automatic:
                 d.guard(not d.load(binding)["revoked"] and not (folder/"revoked").exists(),"Native chat revoked")
                 d.admit(self.server.root,tid)
+                text_only=(folder/"projectless-text.json").is_file()
         except (OSError,ValueError,TypeError,KeyError,RuntimeError,sqlite3.Error) as exc:
             if production:desktop_input.diagnose(self.server.root,"membership",exc)
             if production: local_notice=auto_admit.STALE
@@ -263,7 +272,12 @@ class Provider(http.server.BaseHTTPRequestHandler):
                 return self.local_notice(result,discard=False,literal=True)
         if local_notice:return self.local_notice(local_notice,discard=False)
         projection=None
-        if automatic or (production and (folder/"user-named-scope.json").is_file()):
+        if text_only:
+            import projectless
+            try:projection=projectless.release(self.server.root,tid,key,body.get("input"))
+            except (ValueError,OSError,KeyError,TypeError,AttributeError,RuntimeError,sqlite3.Error):
+                return self.local_notice("The Mac could not verify this signed-in projectless chat and its current, standalone user text.",discard=False)
+        elif automatic or (production and (folder/"user-named-scope.json").is_file()):
             try:
                 projection=question(body.get("input",[]),self.server.root,tid,key)
                 text=projection[0]
@@ -324,6 +338,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
 def serve(root,production,listen_name=None):
     if production:
+        import projectless
+        projectless.activate(root)
         (root/"require-saved-project").touch(mode=0o600)
     (root/"permits").mkdir(mode=0o700,exist_ok=True)
     prev=d.load(root/"registration.json") if (root/"registration.json").exists() else None

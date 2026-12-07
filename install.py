@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install one optional provider, local MCP pair and Mac chooser, or restore the previous configuration."""
+"""Install the local Carbon provider and workspace tools, or restore the previous Codex configuration."""
 from contextlib import closing
 from pathlib import Path
 import argparse
@@ -17,7 +17,7 @@ import time
 import re
 import tomllib
 
-# Works in the release at install.py + host/ + provider/ + Carbon Projects.app.
+# A built release contains install.py, host/ and provider/. The Finder companion is optional.
 PACKAGE=Path(__file__).resolve().parent
 sys.path.insert(0,str(PACKAGE/"host"))
 from registration import change, digest, tables
@@ -236,7 +236,7 @@ def main():
     os.umask(0o077)
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest="action",required=True)
-    install=commands.add_parser("install",help="Register the optional provider and install the Finder app.")
+    install=commands.add_parser("install",help="Register the provider and local workspace tools.")
     install.add_argument("--companion",action="store_true",help="Install the optional separately built Finder companion.")
     commands.add_parser("companion",help="Add the optional Finder companion to this installation.")
     for name in ("storage","scratch","codex-home","sqlite-home","codex-cli","agy","node","allocator"):

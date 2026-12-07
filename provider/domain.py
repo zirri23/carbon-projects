@@ -71,6 +71,8 @@ def row_for(binding):
 
 def bind(root,thread,repo,revision,read,write,test,create=()):
     tid=uuid_name(thread)
+    if (root/"chats"/tid/"projectless-text.json").exists():
+        guard(not any((repo,revision,read,write,test,create)),"Projectless text requires an empty workspace scope")
     admit(root,tid)
     directory=root/"chats"/tid
     directory.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -236,6 +238,7 @@ def apply_test(dir,binding,current,patch,sha):
         return result
 
 def native_action(root,action,args,thread):
+    guard(not (root/"chats"/uuid_name(thread)/"projectless-text.json").exists(),"Projectless text chats have no native workspace tools")
     guard(action in TOOLS and isinstance(args,dict) and set(args)=={"permit"} and
           re.fullmatch(r"[0-9a-f]{64}",str(args["permit"])),"An exact attributed tool permit is required")
     tag=scope.digest(args["permit"].encode())
@@ -296,6 +299,10 @@ def native_action(root,action,args,thread):
 
 def admit(root,thread):
     if (root/"require-saved-project").exists():
+        if (root/"chats"/uuid_name(thread)/"projectless-text.json").is_file():
+            import projectless
+            projectless.recheck(root,thread)
+            return
         from membership import admits
         guard(admits(root,thread),"This chat no longer has a live saved-project launcher admission")
         import auto_admit

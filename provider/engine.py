@@ -80,6 +80,9 @@ def stop_process(p):
             pass
 
 def call(directory,workspace,conversation,role,prompt,pulse):
+    if (directory/"projectless-text.json").is_file():
+        import projectless
+        projectless.recheck(directory.parent.parent,directory.name,account=True)
     cwd=session_dir(workspace)
     settings={"useG1Credits":False,"permissions":{"allow":[],"deny":DENY}}
     argv=[str(AGY),"--model",d.MODEL,"--agent",AGENT,"--mode","plan","--sandbox","--disable-slash-commands",
@@ -260,6 +263,9 @@ def work(directory,binding,step,prompt,pulse):
         d.dump(directory/"binding.json",binding)
         action=out["action"]
         msg=out["message"]
+        if step.get("text_only") and (action not in ("answer","delegate","host_action") or out["paths"] or out["files"]):
+            import projectless
+            return "host_action",projectless.NO_SOURCE,usage_total
         if action=="search_sources":
             d.guard(step.get("discovery") and len(out["paths"])<=1,"Search is available only for a verified project checkout")
             page=out["paths"][0] if out["paths"] else "0"

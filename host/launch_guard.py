@@ -13,7 +13,7 @@ def ready(code,state):
 class Unavailable(BaseHTTPRequestHandler):
     def log_message(self,*_):pass
     def reject(self):
-        data=b'{"error":{"message":"Carbon is unavailable. Mount the encrypted development volume or open Standard Codex in Carbon Projects."}}'
+        data=b'{"error":{"message":"Carbon is unavailable. Reconnect the storage selected at setup. You can use an existing Standard Codex chat in the meantime."}}'
         self.send_response(503);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(data)));self.send_header("Connection","close");self.end_headers();self.wfile.write(data)
     do_GET=do_POST=do_DELETE=reject
 

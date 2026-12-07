@@ -4,7 +4,7 @@ Use **New Chat** in a saved local Codex project and have Gemini 4 Carbon High co
 
 ## Install
 
-Everyday use stays in the Codex app. The default setup installs a local user service, with no additional GUI app and no Swift compilation.
+Everyday use stays in Codex. The default setup installs a per-user macOS service that starts at login and listens on a launchd-owned loopback socket. Open Codex as usual after setup. The default build needs neither a companion app nor a Swift compiler.
 
 For setup in Finder, complete steps 1–2, then clone or download this source. Double-click **Set Up Carbon in Codex.command** in the extracted folder. It installs, enables and verifies the local provider. Then choose a saved project in Codex and select **New Chat**. The Terminal instructions below let you choose custom paths or install first and enable later.
 
@@ -25,7 +25,7 @@ For setup in Finder, complete steps 1–2, then clone or download this source. D
    python3 -B .build/release/verify.py
    ```
 
-5. Enable Carbon for ordinary **New Chat**. In Codex, select a saved Mac project and start a chat. Describe the change in your own words. Other personal chats and issuer-authenticated work can still use Standard Codex.
+5. Enable Carbon for ordinary **New Chat**. In Codex, select a saved Mac project and start a chat. Describe the change in your own words. A new chat outside a project can also use Carbon for plain-text reasoning. For issuer-authenticated tools, use Standard Codex.
 
    ```sh
    python3 -B .build/release/install.py enable
@@ -87,7 +87,9 @@ Google sees the prompt and released source and charges any applicable subscripti
 
 The public integration installs a local Responses provider and two scoped native tools, `review_changes` and `apply_and_test`. Existing OpenAI chats retain their provider. To use an issuer-authenticated plugin, switch to a Standard Codex chat and use the plugin through its ordinary approval flow. Return to Carbon with the result you want to share. The integration forwards neither signed-in connector responses nor OpenAI bearer credentials to Google. [Codex configuration reference](https://developers.openai.com/codex/config-reference/)
 
-Codex applies its provider default at the app level. A projectless, unrecognized, cloud-only or stale chat receives local guidance when it reaches this provider. Select a saved local project or use the Standard Codex route. Mobile Remote did not surface the custom-provider chat during qualification. SSH and other machines have separate native registries. This implementation targets the Mac that holds the saved projects.
+Restarting Codex keeps each existing chat’s saved provider. To continue the original OpenAI chat, use Standard Codex. To branch its history under a different provider, Codex’s native `thread/fork` creates a new chat ID and preserves the original. The fork copies history inside Codex. The adapter sends the current user request and any approved project context to Google. Include the earlier decisions you want Carbon to use in your own message. [OpenAI’s chat resume and fork reference](https://developers.openai.com/codex/app-server/#start-and-resume-threads).
+
+Codex applies its provider default at the app level. A fresh, signed-in projectless chat on this Mac uses Carbon for directly typed plain text, including follow-ups in the same conversation. It can ask a pinned Carbon child to reason over the text. This route has no project files, attachments, native plugin data, browser or device access. Reassignment, archival or an account change revokes its text scope. A cloud-only, unrecognized or older unbound custom-provider chat receives local guidance. Mobile Remote did not surface the custom-provider chat during qualification. SSH and other machines have separate native registries. This implementation targets the Mac that holds the saved projects.
 
 ## Restore or disable
 
