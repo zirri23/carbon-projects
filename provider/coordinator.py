@@ -129,13 +129,18 @@ def coordinate(root,tid,body,turn_key,pulse,projection=None):
                 step["pending"]=token
             else:
                 answer=desktop_input.safe_links(answer,binding,directory)
-                reply=message(("Host action required. "+answer+" [Open Standard Codex](carbonprojects://standard) and return here with the approved result.") if action=="host_action" else answer)
+                reply=message(("Host action required. "+answer+" Type **Open Standard Codex** here, use the resulting native chat link, and return here with the approved result.") if action=="host_action" else answer)
                 if step.get("exported"):
                     reply["content"][0]["text"]+="\n\nThe reviewed patch was exported locally. The host checkout has not been changed or tested."
                 if action=="host_action":
                     d.dump(directory/"pending-host-action.json",{"reason":answer,"time":time.time(),"external_action_performed":False})
                 if step.get("applied_unverified"):
                     reply["content"][0]["text"]+="\n\nApplied to the saved checkout. Run the project’s normal build or tests; this change has not been runtime-verified."
+                hint=directory/"control-hint.json"
+                if (root/"require-saved-project").is_file() and not hint.exists():
+                    if action=="answer":
+                        reply["content"][0]["text"]+="\n\nFor local chat controls, type **Carbon help**."
+                    d.dump(hint,{"shown":True})
                 step["final"]=True
             step.update(working=False,reply=reply,last_completed=time.time())
             d.dump(stepfile,step)
@@ -189,7 +194,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         self.send_json(404,{})
     def do_DELETE(self):
         self.cancel()
-    def local_notice(self,reason,discard=True):
+    def local_notice(self,reason,discard=True,*,literal=False):
         # The authenticated client still receives an ordinary rendered message. No body is parsed or sent onward.
         try:
             size=int(self.headers.get("Content-Length",0))
@@ -207,7 +212,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.sequence=0
         base={"id":"resp_"+secrets.token_hex(10),"object":"response","created_at":int(time.time()),"status":"in_progress","model":d.MODEL,"output":[]}
-        reply=message(auto_admit.help_text(reason))
+        reply=message(reason if literal else auto_admit.help_text(reason))
         self.sse("response.created",{"response":base})
         self.sse("response.output_item.added",{"output_index":0,"item":reply})
         self.sse("response.output_item.done",{"output_index":0,"item":reply})
@@ -238,8 +243,6 @@ class Provider(http.server.BaseHTTPRequestHandler):
             if production:desktop_input.diagnose(self.server.root,"membership",exc)
             if production: local_notice=auto_admit.STALE
             else: return self.send_json(403,{"error":{"message":"No current Carbon workspace admission"}})
-        if local_notice:
-            return self.local_notice(local_notice)
         try:
             length=int(self.headers.get("Content-Length",0))
             d.guard(0<length<=10_000_000,"Native body exceeds local limit")
@@ -252,6 +255,13 @@ class Provider(http.server.BaseHTTPRequestHandler):
             d.guard(meta.get("thread_id") in (None,tid),"Native turn and thread do not match")
         except (ValueError,TypeError,AttributeError) as exc:
             return self.send_json(400,{"error":{"message":str(exc)[:160]}})
+        if production:
+            import inchat_control
+            control=inchat_control.candidate(body.get("input"))
+            if control:
+                result=inchat_control.route(self.server.root,tid,key,*control)
+                return self.local_notice(result,discard=False,literal=True)
+        if local_notice:return self.local_notice(local_notice,discard=False)
         projection=None
         if automatic or (production and (folder/"user-named-scope.json").is_file()):
             try:

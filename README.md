@@ -31,6 +31,22 @@ For setup in Finder, complete steps 1–2, then clone or download this source. D
    python3 -B .build/release/install.py enable
    ```
 
+## Everyday controls in Codex
+
+Type these commands yourself in the Codex message box. The Mac handles them locally. Opening a Standard chat starts an empty conversation and leaves its first model turn to you.
+
+| Type in Codex | What happens |
+| --- | --- |
+| `Carbon help` | Shows the available commands. |
+| `Carbon status` | Shows the pinned model, project membership and the last recorded run’s coordinator and child calls, Google token counts, elapsed time and verification outcome when available. |
+| `Carbon settings` | Shows whether new saved-project chats automatically use Carbon. |
+| `Open Standard Codex` | Returns a clickable native Codex link for signed-in tools or ordinary OpenAI work. Repeating the command reuses the same destination for this chat, project and account. |
+| `Find Standard chats` or `Find Standard chats camera` | Lists links to recent or matching Standard chats in the active account. |
+| `Open Standard chat <UUID>` | Opens a known Standard chat from the active account. |
+| `Restore Standard default` | Previews restoration of the original provider and model. Type `Confirm restore Standard default` directly in the same saved-project chat within five minutes to apply. Existing chats keep their provider. |
+
+Carbon can ask you to use Standard Codex for a signed-in plugin. Open its native chat link, enter the request there, then bring back the result you choose to share. Opening or finding a Standard chat does not transfer the Carbon conversation or start a model call. Local command text, history search results and account information stay on the Mac.
+
 ### Optional Finder companion
 
 The separate **Carbon Projects** app is available if you want a graphical project/scope selector or prefer buttons for restore. Existing companions are preserved by the headless installer. To add one later, install Apple's Xcode command-line tools, then build the matching revision with Swift:

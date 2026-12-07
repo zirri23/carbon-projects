@@ -14,7 +14,7 @@ import domain as d
 import scope
 from launch_scope import verify
 
-STANDARD="[Open standard Codex](carbonprojects://standard)"
+STANDARD="Type **Open Standard Codex** here for a native Standard chat"
 UNKNOWN="This chat has no verified saved Mac project and working folder."
 STALE="This Carbon chat's saved project, working folder or authorization has changed."
 LEGACY="This chat predates automatic Carbon routing. Its earlier messages stay with its existing chat."
@@ -206,7 +206,7 @@ def release(root,tid,text=None,preview=False):
 
 def help_text(reason):
     return ("**Local Mac routing notice**\n\n"+reason+" No message or file was sent to Google for this request. "
-            +"For Carbon, start a new chat inside a saved Mac project. [Manage project files](carbonprojects://scope) · "+STANDARD+".")
+            +"For project coding, start a new chat inside a saved Mac project. Type **Carbon help** for local options. "+STANDARD+".")
 
 def allows_write(root,tid,names):
     return permits_files(root,tid,names,writing=True)
